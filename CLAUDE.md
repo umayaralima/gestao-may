@@ -661,3 +661,68 @@ depende de serviço externo e resolve dor diária (proposta esquecida).
   texto, pílulas, botões, campos, tabela, faixas de aviso, sidebar expandida e recolhida, login e os três gráficos
   do Dashboard. Console limpo em produção. **Não dá pra conferir as telas internas sem a senha dela** — ficou pra
   ela passar o olho no publicado.
+
+## Modelo "Pacote Promocional" (2026-11-23)
+
+- Primeiro cliente real fechado pelo sistema: **Gabriel**, com um pacote promocional de **R$ 997,00** (50% de
+  entrada + 50% na entrega) vendido por indicação. A May fechou mais alguns na mesma condição, então o escopo
+  virou modelo (migração 020) em vez de contrato avulso.
+- Escopo do pacote: site institucional, Google Meu Negócio configurado, identidade visual básica (logo, paleta,
+  tipografia), botão de WhatsApp, domínio e hospedagem inclusos por 12 meses e certificado SSL.
+- **Por que é um modelo novo e não uma observação no "Institucional":** no Institucional, domínio, hospedagem,
+  SSL e identidade visual estão todos na lista do que NÃO está incluso. Aqui estão inclusos. Misturar os dois
+  num modelo só obrigaria a editar o Anexo em toda geração — que é exatamente o que o modelo existe pra evitar.
+- Migração 020: o tipo de serviço `Pacote Promocional` (ordem 7), o `modelos_contrato` com objeto/anexo próprios
+  (prazo padrão 20 dias úteis) e 11 etapas de produção em `etapas_modelo` — a identidade visual entra ANTES do
+  layout do site, com aprovação própria, porque o site depende dela. O insert do modelo usa `on conflict do update`
+  e o das etapas só roda se o tipo ainda não tiver etapas: dá pra rodar de novo sem duplicar.
+- **Cláusula de renovação (seção 3 do Anexo):** findos os 12 meses, domínio e hospedagem passam a ser do cliente,
+  com aviso 30 dias antes. Decidido com a May em 2026-11-23 — "incluso por 1 ano" sem dizer o que acontece no
+  ano seguinte é o buraco que vira discussão quando chega a conta da renovação.
+- O contrato do Gabriel foi preenchido à mão no .docx antigo (`May/Contrato - Gabriel.docx`) porque o modelo
+  ainda não existia no sistema. Do próximo cliente desse pacote em diante, gerar pela aba Contrato do projeto.
+- Dados da contratada que já estavam na 010 e foram reusados: razão social `59.367.167 MAYARA SABRINA DE LIMA`,
+  CNPJ `59.367.167/0001-38`. Contato confirmado pela May em 2026-11-23: `contato@mayaralima.com.br` e
+  WhatsApp `(41) 98446-1093`.
+
+## Transições (2026-11-27)
+
+- Pedido da May: as transições do [transitions.dev](https://transitions.dev/library.html) no sistema. A licença do
+  repositório permite usar, copiar e modificar os snippets em projeto comercial — só proíbe revender a biblioteca.
+  **Nada foi instalado**: as receitas foram lidas do repositório e reescritas no `globals.css` com os tokens de cor
+  do sistema, então valem nos dois temas. (Existe uma skill oficial, `npx skills add Jakubantalik/transitions.dev`,
+  se um dia quisermos o catálogo inteiro como referência do agente.)
+- **Tokens de movimento** em `globals.css`: durações (`--duration-quick` 150ms a `--duration-slow` 400ms), easings
+  (`--ease-smooth-out` para abrir/fechar, `--ease-in-out` para trocas), distâncias, escalas e desfoques.
+  Duração no código é bug: referenciar o token.
+- **Regra que atravessa tudo: abrir é mais lento que fechar** (250ms contra 150ms). Fechar devagar dá a sensação
+  de sistema travando.
+- O que ganhou transição, e o alcance de cada um:
+  - **Modal** (`.t-overlay` + `.t-modal`) — todos os formulários do sistema. O fundo escurece em fade e o card
+    cresce de 0,96 ao abrir; ao fechar, encolhe e some em 150ms.
+  - **FiltroMenu** (`.t-dropdown`) — presente no topo de quase toda tela. Cresce a partir do canto do botão
+    (`transform-origin`), não do centro.
+  - **MensagemErro** (`.t-shake`) — dois pulsos curtos. O `key={String(children)}` é essencial: sem ele, o mesmo
+    erro duas vezes não remonta o nó e o shake não repete, então tentar salvar de novo não dá sinal nenhum.
+  - **Botão de tema** (`.t-icon-swap`) — sol e lua empilhados num grid, trocando com desfoque e escala.
+    `display: none` não transiciona: era por isso que a troca piscava.
+  - **`.entrar`** (animação de entrada das telas, pedido antigo da May) foi realinhada aos tokens: 12px de
+    deslocamento com desfoque leve em 400ms, no lugar dos 6px sem desfoque.
+- **`src/components/ui/usar-transicao.ts`** (`useAbrirFechar`) resolve os dois problemas de animar o que o React
+  monta e desmonta: (1) `is-open` só entra no frame SEGUINTE à montagem, senão o elemento nasce no estado final e
+  não há transição; (2) `fechar()` marca `is-closing`, espera a duração e só então avisa quem controla o estado —
+  sem isso o React desmonta antes da saída rodar. O FiltroMenu não usa o hook porque quem controla o `aberto` é
+  ele mesmo; a mesma lógica está inline lá, com um timer em `ref` pra dois cliques não reiniciarem a contagem.
+- O `BotaoCancelar` fecha pelo **contexto** `FecharCtx` do Modal, não pelo `onClick` recebido — é o que faz o botão
+  Cancelar animar igual ao X. Conferido antes: nos 4 usos o `onClick` é o mesmo `onClose`, então não muda
+  comportamento. Fora de um Modal ele continua usando o `onClick`.
+- Todo bloco termina com `@media (prefers-reduced-motion: reduce)` zerando transição e animação. Não é enfeite:
+  quem marcou "reduzir movimento" no sistema operacional recebe o estado final direto.
+- Conferido no navegador (amostra temporária em `/b/teste`, já removida) medindo o estado NO MEIO da animação:
+  modal abrindo em 0,92 de opacidade e escala 0,997 (250ms) e fechando em 0,13 com escala 0,965 (150ms), com
+  desmontagem limpa depois; dropdown a meio caminho com origem no canto; shake deslocando 5,2px; ícone do tema com
+  sol saindo (opacidade 0,15 / blur 1,7px / escala 0,36) e lua entrando. Console limpo, build passa.
+- **Ficou de fora de propósito:** sanfona e indicador de aba deslizante. O CSS chegou a ser escrito e testado, mas
+  hoje não há seção colapsável no Pipeline e as abas são `<Link>` em server component (o indicador precisaria de
+  medição no cliente). Entrariam como código morto. Próxima leva, junto com checkbox com traço desenhado, toggle
+  com thumb elástico, tooltip no lugar do `title` da sidebar recolhida e número que gira nos KPIs.

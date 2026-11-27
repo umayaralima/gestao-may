@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/cn";
 
@@ -31,9 +31,43 @@ export function FiltroMenu({
   const params = useSearchParams();
   const atual = params.get(param) ?? todos;
   const [aberto, setAberto] = useState(false);
+  // `visivel` liga a classe de abertura um frame DEPOIS de montar (sem isso o
+  // menu nasce no estado final e não há transição); `fechando` mantém o menu
+  // montado enquanto a saída roda.
+  const [visivel, setVisivel] = useState(false);
+  const [fechando, setFechando] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const botaoRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (!aberto) return;
+    const id = requestAnimationFrame(() => setVisivel(true));
+    return () => cancelAnimationFrame(id);
+  }, [aberto]);
+
+  const fechar = useCallback(() => {
+    if (timerRef.current) return;
+    setVisivel(false);
+    setFechando(true);
+    timerRef.current = setTimeout(() => {
+      setAberto(false);
+      setFechando(false);
+      timerRef.current = null;
+    }, 150);
+  }, []);
+
+  const abrir = useCallback(() => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    setFechando(false);
+    setAberto(true);
+  }, []);
+
+  useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
 
   // Posiciona o menu logo abaixo do botão e reposiciona em scroll/resize
   useLayoutEffect(() => {
@@ -56,25 +90,25 @@ export function FiltroMenu({
 
   useEffect(() => {
     if (!aberto) return;
-    const fechar = (e: MouseEvent) => {
+    const fecharFora = (e: MouseEvent) => {
       const alvo = e.target as Node;
-      if (!botaoRef.current?.contains(alvo) && !menuRef.current?.contains(alvo)) setAberto(false);
+      if (!botaoRef.current?.contains(alvo) && !menuRef.current?.contains(alvo)) fechar();
     };
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setAberto(false);
-    document.addEventListener("mousedown", fechar);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && fechar();
+    document.addEventListener("mousedown", fecharFora);
     document.addEventListener("keydown", esc);
     return () => {
-      document.removeEventListener("mousedown", fechar);
+      document.removeEventListener("mousedown", fecharFora);
       document.removeEventListener("keydown", esc);
     };
-  }, [aberto]);
+  }, [aberto, fechar]);
 
   const aplicar = (valor: string) => {
     const next = new URLSearchParams(params.toString());
     if (valor === todos) next.delete(param);
     else next.set(param, valor);
     router.replace(`${pathname}${next.toString() ? `?${next}` : ""}`);
-    setAberto(false);
+    fechar();
   };
 
   const ativo = atual !== todos;
@@ -85,7 +119,7 @@ export function FiltroMenu({
       <button
         ref={botaoRef}
         type="button"
-        onClick={() => setAberto((o) => !o)}
+        onClick={() => (aberto && !fechando ? fechar() : abrir())}
         className={cn(
           "flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap",
           aberto || ativo
@@ -117,7 +151,11 @@ export function FiltroMenu({
           <div
             ref={menuRef}
             style={{ top: pos.top, left: pos.left }}
-            className="fixed z-[60] bg-superficie border border-borda rounded-xl shadow-xl py-1.5 min-w-[160px] entrar"
+            data-origin="top-left"
+            className={cn(
+              "t-dropdown fixed z-[60] bg-superficie border border-borda rounded-xl shadow-xl py-1.5 min-w-[160px]",
+              fechando ? "is-closing" : visivel ? "is-open" : "",
+            )}
           >
             {opcoes.map((o) => (
               <button

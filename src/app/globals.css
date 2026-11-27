@@ -263,10 +263,10 @@ input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.8); }
 
 /* Entrada suave das telas (a "leve animação" da tela inicial) */
 @keyframes entrar {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: none; }
+  from { opacity: 0; transform: translateY(var(--distance-medium, 12px)); filter: blur(var(--blur-medium, 3px)); }
+  to { opacity: 1; transform: none; filter: blur(0); }
 }
-.entrar { animation: entrar 0.35s cubic-bezier(0.4, 0, 0.2, 1) both; }
+.entrar { animation: entrar var(--duration-slow, 400ms) var(--ease-in-out, ease-in-out) both; }
 .entrar-1 { animation-delay: 0.05s; }
 .entrar-2 { animation-delay: 0.1s; }
 .entrar-3 { animation-delay: 0.15s; }
@@ -355,9 +355,16 @@ input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.8); }
 /* ---------- Tema claro/escuro: o que troca por CSS ----------
    Como a sidebar recolhível, quem decide é o atributo no <html>. O botão
    (src/components/botao-tema.tsx) só reescreve o atributo. */
-.tema-icone-lua { display: none; }
-[data-tema="claro"] .tema-icone-sol { display: none; }
-[data-tema="claro"] .tema-icone-lua { display: block; }
+/* Os dois ícones ficam empilhados no mesmo grid e o do tema oposto sai com
+   desfoque e escala. `display` não transiciona — era por isso que a troca
+   acontecia num piscar. */
+.tema-icone-sol, .tema-icone-lua { grid-area: 1 / 1; }
+[data-tema="claro"] .tema-icone-sol,
+[data-tema="escuro"] .tema-icone-lua {
+  opacity: 0;
+  filter: blur(var(--blur-small, 2px));
+  transform: scale(0.25);
+}
 
 /* Símbolo da marca: o de fundo gradiente no escuro, o de traço no claro.
    Esconde SEMPRE o do tema oposto, nunca força `display:block` no certo — assim
@@ -369,4 +376,124 @@ input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.8); }
    já que a borda sozinha some. No escuro, card é só borda (regra do wireframe). */
 [data-tema="claro"] .cartao {
   box-shadow: 0 1px 2px rgb(26 16 32 / 0.04), 0 1px 3px rgb(26 16 32 / 0.06);
+}
+
+/* ===================================================================
+   Transições — receitas do transitions.dev (licença permite uso e
+   modificação em projeto comercial; só não pode revender a biblioteca).
+   Adaptadas aos tokens de cor do sistema, então valem nos dois temas.
+
+   Regra geral: abrir é mais lento que fechar (250ms contra 150ms).
+   Fechar rápido tira a sensação de que o sistema está travando.
+
+   Toda transição tem o guard de prefers-reduced-motion no fim — quem
+   pediu menos movimento no sistema operacional recebe o estado final
+   direto, sem animação.
+   =================================================================== */
+:root {
+  /* Durações */
+  --duration-stagger: 40ms;
+  --duration-micro: 80ms;
+  --duration-quick: 150ms;   /* fechar: modal, dropdown */
+  --duration-fast: 250ms;    /* abrir: modal, dropdown, abas */
+  --duration-medium: 350ms;  /* fechar painel */
+  --duration-slow: 400ms;    /* abrir painel, revelar conteúdo */
+  /* Easings */
+  --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1); /* abrir/fechar, mover */
+  --ease-in-out: ease-in-out;                        /* trocar ícone/texto */
+  --ease-bounce: cubic-bezier(0.34, 1.36, 0.64, 1);  /* thumb do toggle */
+  /* Distâncias, escalas e desfoque */
+  --distance-small: 6px;
+  --distance-base: 8px;
+  --distance-medium: 12px;
+  --scale-modal: 0.96;
+  --scale-dropdown: 0.97;
+  --scale-dropdown-close: 0.99;
+  --blur-small: 2px;
+  --blur-medium: 3px;
+}
+
+/* ---------- Modal: escurece o fundo e cresce do centro ---------- */
+.t-overlay {
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-smooth-out);
+}
+.t-overlay.is-open { opacity: 1; }
+.t-overlay.is-closing {
+  opacity: 0;
+  transition: opacity var(--duration-quick) var(--ease-smooth-out);
+}
+.t-modal {
+  transform-origin: center;
+  transform: scale(var(--scale-modal));
+  opacity: 0;
+  transition:
+    transform var(--duration-fast) var(--ease-smooth-out),
+    opacity var(--duration-fast) var(--ease-smooth-out);
+  will-change: transform, opacity;
+}
+.t-modal.is-open { transform: scale(1); opacity: 1; }
+.t-modal.is-closing {
+  transform: scale(var(--scale-modal));
+  opacity: 0;
+  transition:
+    transform var(--duration-quick) var(--ease-smooth-out),
+    opacity var(--duration-quick) var(--ease-smooth-out);
+}
+
+/* ---------- Dropdown: cresce a partir do canto do botão ---------- */
+.t-dropdown {
+  transform-origin: top left;
+  transform: scale(var(--scale-dropdown));
+  opacity: 0;
+  transition:
+    transform var(--duration-fast) var(--ease-smooth-out),
+    opacity var(--duration-fast) var(--ease-smooth-out);
+  will-change: transform, opacity;
+}
+.t-dropdown[data-origin="top-right"] { transform-origin: top right; }
+.t-dropdown[data-origin="bottom-left"] { transform-origin: bottom left; }
+.t-dropdown[data-origin="bottom-right"] { transform-origin: bottom right; }
+.t-dropdown.is-open { transform: scale(1); opacity: 1; }
+.t-dropdown.is-closing {
+  transform: scale(var(--scale-dropdown-close));
+  opacity: 0;
+  transition:
+    transform var(--duration-quick) var(--ease-smooth-out),
+    opacity var(--duration-quick) var(--ease-smooth-out);
+}
+
+/* ---------- Troca de ícone: o que sai desfoca e encolhe ---------- */
+.t-icon-swap { position: relative; display: inline-grid; place-items: center; }
+.t-icon-swap > svg {
+  grid-area: 1 / 1;
+  transition:
+    opacity var(--duration-fast) var(--ease-in-out),
+    filter var(--duration-fast) var(--ease-in-out),
+    transform var(--duration-fast) var(--ease-in-out);
+  /* sem will-change de propósito: congelaria o ícone na escala inicial
+     e ele subiria pixelado */
+}
+.t-icon-swap > svg[data-ativo="nao"] {
+  opacity: 0;
+  filter: blur(var(--blur-small));
+  transform: scale(0.25);
+}
+
+/* ---------- Erro: dois pulsos curtos, nunca um tremor longo ---------- */
+@keyframes t-shake {
+  0%   { transform: translateX(0); }
+  25%  { transform: translateX(calc(var(--distance-small) * -1)); }
+  50%  { transform: translateX(var(--distance-small)); }
+  75%  { transform: translateX(-4px); }
+  100% { transform: translateX(0); }
+}
+.t-shake { animation: t-shake 280ms var(--ease-smooth-out) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .t-overlay, .t-modal, .t-dropdown, .t-icon-swap > svg {
+    transition: none !important;
+  }
+  .entrar { animation: none !important; }
+  .t-shake { animation: none !important; }
 }

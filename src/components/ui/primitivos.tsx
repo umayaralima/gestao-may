@@ -307,7 +307,13 @@ export function Campo({ label, htmlFor, children, hint }: { label: string; htmlF
 export function MensagemErro({ children }: { children?: React.ReactNode }) {
   if (!children) return null;
   return (
-    <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-falha-cor">
+    // key no texto: erro novo (ou o mesmo erro de novo) remonta o nó e o shake
+    // roda outra vez — sem isso, tentar salvar duas vezes não dá sinal nenhum.
+    <p
+      key={String(children)}
+      role="alert"
+      className="t-shake rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-falha-cor"
+    >
       {children}
     </p>
   );

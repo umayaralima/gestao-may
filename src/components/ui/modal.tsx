@@ -1,7 +1,15 @@
 "use client";
 
-import { useEffect } from "react";
+import { createContext, useContext, useEffect } from "react";
 import { cn } from "@/lib/cn";
+import { useAbrirFechar } from "./usar-transicao";
+
+/*
+ * Quem está dentro do Modal fecha pelo contexto, não chamando onClose direto:
+ * assim a animação de saída roda antes do React desmontar o modal. O
+ * BotaoCancelar usa isso sozinho (ver no fim do arquivo).
+ */
+const FecharCtx = createContext<(() => void) | null>(null);
 
 /** Modal do protótipo (NewTaskModal / MarkPaidModal): overlay escuro com blur, card #231431, radius 16. */
 export function Modal({
@@ -17,18 +25,25 @@ export function Modal({
   rodape?: React.ReactNode;
   largura?: "sm" | "md" | "lg";
 }) {
+  const { estado, fechar } = useAbrirFechar(onClose);
+
   useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && fechar();
     document.addEventListener("keydown", esc);
     return () => document.removeEventListener("keydown", esc);
-  }, [onClose]);
+  }, [fechar]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onMouseDown={onClose}>
+    <FecharCtx.Provider value={fechar}>
+    <div
+      className={cn("t-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm", estado)}
+      onMouseDown={fechar}
+    >
       <div
         onMouseDown={(e) => e.stopPropagation()}
         className={cn(
-          "bg-superficie border border-borda rounded-2xl w-full mx-4 shadow-2xl entrar max-h-[92vh] flex flex-col",
+          "t-modal bg-superficie border border-borda rounded-2xl w-full mx-4 shadow-2xl max-h-[92vh] flex flex-col",
+          estado,
           { sm: "max-w-sm", md: "max-w-md", lg: "max-w-2xl" }[largura],
         )}
       >
@@ -36,7 +51,7 @@ export function Modal({
           <p className="text-sm font-semibold text-texto">{titulo}</p>
           <button
             type="button"
-            onClick={onClose}
+            onClick={fechar}
             className="w-6 h-6 rounded-md flex items-center justify-center text-texto-mudo hover:text-texto-suave hover:bg-superficie-2 transition-colors"
           >
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
@@ -48,14 +63,17 @@ export function Modal({
         {rodape && <div className="flex items-center justify-end gap-2 px-6 py-4 border-t border-borda shrink-0">{rodape}</div>}
       </div>
     </div>
+    </FecharCtx.Provider>
   );
 }
 
 export function BotaoCancelar({ onClick, children = "Cancelar" }: { onClick: () => void; children?: React.ReactNode }) {
+  // dentro do Modal, fecha pelo contexto pra animação de saída rodar
+  const fecharDoModal = useContext(FecharCtx);
   return (
     <button
       type="button"
-      onClick={onClick}
+      onClick={fecharDoModal ?? onClick}
       className="px-4 py-2 text-xs text-texto-mudo hover:text-texto-suave border border-borda hover:border-borda-forte rounded-lg transition-colors"
     >
       {children}

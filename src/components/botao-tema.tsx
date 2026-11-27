@@ -34,7 +34,9 @@ export function BotaoTema({ variante = "sidebar", className }: { variante?: "sid
         className,
       )}
     >
-      {/* Sol = "ir pro claro" (aparece no tema escuro); Lua = "ir pro escuro" */}
+      {/* Sol = "ir pro claro" (aparece no tema escuro); Lua = "ir pro escuro".
+          Os dois ficam montados e sobrepostos: a troca é opacidade + desfoque. */}
+      <span className="t-icon-swap">
       <svg className="tema-icone-sol" width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden>
         <circle cx="12" cy="12" r="4.2" stroke="currentColor" strokeWidth="1.7" />
         <path
@@ -52,6 +54,7 @@ export function BotaoTema({ variante = "sidebar", className }: { variante?: "sid
           strokeLinejoin="round"
         />
       </svg>
+      </span>
     </button>
   );
 }
